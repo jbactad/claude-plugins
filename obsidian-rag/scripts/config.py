@@ -79,6 +79,37 @@ STATE_FILE = OUTPUT_DIR / "state.json"
 # and make every open session re-summarize its history.
 DATA_DIR = Path(os.environ.get("OBSIDIAN_RAG_DATA_DIR", Path.home() / ".claude" / "obsidian-rag"))
 
+# ── Scope and automation switches ──────────────────────────────────────────────
+# Comma-separated folders whose sessions may be captured and get the index injected,
+# e.g. "~/Workspace/acme/backend,~/Workspace/acme/web". The vault itself is always
+# allowed. Unset means every session, the behaviour before this switch existed.
+PROJECTS_ENV = "OBSIDIAN_RAG_PROJECTS"
+
+# Compiling daily logs into the wiki edits shared files without review, so the
+# end-of-day automatic compile runs only when this is set to 1, true or yes.
+AUTO_COMPILE = os.environ.get("OBSIDIAN_RAG_AUTO_COMPILE", "").strip().lower() in ("1", "true", "yes")
+
+
+def project_allowed(cwd: str | None) -> bool:
+    """Whether a session running in `cwd` is in scope for capture and context injection."""
+    listed = [p.strip() for p in os.environ.get(PROJECTS_ENV, "").split(",") if p.strip()]
+    if not listed:
+        return True
+    path = Path(cwd or os.getcwd()).expanduser().resolve()
+    roots = [Path(p).expanduser().resolve() for p in listed]
+    if VAULT_CONFIGURED:
+        roots.append(VAULT_DIR.resolve())
+    return any(path == root or root in path.parents for root in roots)
+
+
+def vault_rules() -> str:
+    """The vault's own rules (CLAUDE.md and .claude/rules/*.md), which win over the defaults."""
+    if not VAULT_CONFIGURED:
+        return ""
+    files = [VAULT_DIR / "CLAUDE.md", *sorted((VAULT_DIR / ".claude" / "rules").glob("*.md"))]
+    parts = [f"### {f.relative_to(VAULT_DIR)}\n\n{f.read_text(encoding='utf-8')}" for f in files if f.is_file()]
+    return "\n\n".join(parts)
+
 
 # ── Time helpers ───────────────────────────────────────────────────────────────
 

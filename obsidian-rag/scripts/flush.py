@@ -30,7 +30,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import DAILY_DIR, PLUGIN_DIR, SCRIPTS_DIR, STATE_FILE, today_iso
+from config import AUTO_COMPILE, DAILY_DIR, PLUGIN_DIR, SCRIPTS_DIR, STATE_FILE, today_iso
+from redact import redact
 from shared import file_lock, read_json
 
 COMPILE_AFTER_HOUR = 18  # 6 PM local time
@@ -136,6 +137,11 @@ Format your response as a structured entry with these sections (omit empty ones)
 **Action Items:**
 - [ ] [Follow-ups or TODOs mentioned]
 
+Never copy secrets or personal data into the entry: no passwords, PINs, API keys, app
+secrets, tokens, connection strings, personal emails or phone numbers. Name where a value
+lives (an env var, a password manager item) instead of the value. Text shown as
+[REDACTED], [EMAIL] or [PHONE] was removed on purpose; never try to restore it.
+
 Leave out routine tool calls, file reads, and clarifications that carry no knowledge —
 but their presence is not a reason to discard the session. Summarize what remains.
 
@@ -186,8 +192,11 @@ then reconsider; never add commentary before or after the entry.
 
 
 def maybe_trigger_compilation() -> None:
-    """If it's past 6 PM and today's daily log hasn't been compiled, trigger compile.py."""
+    """If auto-compile is on, it's past 6 PM and today's log changed, trigger compile.py."""
     import subprocess as sp
+
+    if not AUTO_COMPILE:
+        return  # compiling edits the shared wiki; off unless OBSIDIAN_RAG_AUTO_COMPILE is set
 
     now = datetime.now(timezone.utc).astimezone()
     if now.hour < COMPILE_AFTER_HOUR:
@@ -232,7 +241,8 @@ def flush_chunk(session_id: str, chunk: dict) -> None:
         logging.error("Context file not found: %s", context_file)
         return
 
-    context = context_file.read_text(encoding="utf-8").strip()
+    # Pending files written before the filter existed are redacted here too.
+    context, _ = redact(context_file.read_text(encoding="utf-8").strip())
     if not context:
         logging.info("Empty context, skipping")
         context_file.unlink(missing_ok=True)
@@ -266,6 +276,9 @@ def flush_chunk(session_id: str, chunk: dict) -> None:
     elif not entry:
         logging.info("%s — nothing worth saving", SENTINEL_NOTHING)
     else:
+        entry, redacted = redact(entry)
+        if redacted:
+            logging.info("Redacted %d values from the entry before saving", redacted)
         logging.info("Saved to daily log %s (%d chars)", chunk["date"], len(entry))
         append_to_daily_log(entry, chunk["date"], entry_heading(chunk))
     context_file.unlink(missing_ok=True)

@@ -32,7 +32,9 @@ from config import (
     WIKI_DIR,
     now_iso,
     today_iso,
+    vault_rules,
 )
+from redact import redact
 from utils import (
     file_hash,
     list_daily_logs,
@@ -54,8 +56,16 @@ async def compile_source(source_path: Path, source_type: str, state: dict) -> fl
         query,
     )
 
-    source_content = source_path.read_text(encoding="utf-8")
+    source_content, _ = redact(source_path.read_text(encoding="utf-8"))
     conventions = CONVENTIONS_FILE.read_text(encoding="utf-8") if CONVENTIONS_FILE.exists() else ""
+    own_rules = vault_rules()
+    if own_rules:
+        conventions += (
+            "\n\n## This Vault's Own Rules\n\n"
+            "These come from the vault itself and win over the defaults above wherever they "
+            "differ (frontmatter fields such as `audience`, summary style, index order, "
+            "wording).\n\n" + own_rules
+        )
     wiki_index = read_wiki_index()
     timestamp = now_iso()
 
@@ -114,6 +124,11 @@ After writing articles, update:
 ## Task
 
 {task_description}
+
+Never write secrets or personal data into the wiki: no passwords, PINs, API keys, app
+secrets, tokens, connection strings, personal emails or phone numbers. Write a placeholder
+or name where the value lives. Text shown as [REDACTED], [EMAIL] or [PHONE] was removed on
+purpose; never try to restore it.
 
 Write all files directly. Use the tool to read existing articles before updating them.
 Vault root: {WIKI_DIR.parent}

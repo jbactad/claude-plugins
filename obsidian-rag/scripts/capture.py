@@ -26,7 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from config import DATA_DIR, SCRIPTS_DIR, VAULT_CONFIGURED
+from config import DATA_DIR, SCRIPTS_DIR, VAULT_CONFIGURED, project_allowed
+from redact import redact
 from shared import file_lock, read_json, write_json_atomic
 
 CURSOR_DIR = DATA_DIR / "cursors"
@@ -190,6 +191,9 @@ def capture(hook_input: dict, reason: str, should_flush: Callable[[list[Turn]], 
     if not VAULT_CONFIGURED:
         logging.info("SKIP: no vault configured (OBSIDIAN_VAULT_PATH not set, not in vault dir)")
         return
+    if not project_allowed(hook_input.get("cwd")):
+        logging.info("SKIP %s: %s is not in OBSIDIAN_RAG_PROJECTS", reason, hook_input.get("cwd"))
+        return
 
     session_id = hook_input.get("session_id", "unknown")
     transcript_str = hook_input.get("transcript_path", "")
@@ -233,7 +237,11 @@ def capture(hook_input: dict, reason: str, should_flush: Callable[[list[Turn]], 
         manifest_chunks = []
         for i, chunk in enumerate(chunks):
             context_file = PENDING_DIR / f"{session_id}-{stamp}-{i}.md"
-            context_file.write_text("\n".join(_format_turn(t) for t in chunk.turns), encoding="utf-8")
+            # Redact before the text touches disk or reaches the summarising model.
+            text, redacted = redact("\n".join(_format_turn(t) for t in chunk.turns))
+            if redacted:
+                logging.info("Session %s: redacted %d secret or personal values", session_id, redacted)
+            context_file.write_text(text, encoding="utf-8")
             manifest_chunks.append({
                 "date": chunk.date,
                 "start": chunk.turns[0].at.strftime("%H:%M"),

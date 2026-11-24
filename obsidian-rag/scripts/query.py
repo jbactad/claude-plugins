@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import OUTPUT_DIR, QA_DIR, SCRIPTS_DIR, WIKI_DIR, now_iso, today_iso
-from utils import load_state, read_all_wiki_content, save_state, slugify
+from utils import load_state, read_wiki_index, save_state, slugify
 
 
 async def run_query(question: str, file_back: bool = False, project: str | None = None) -> str:
@@ -32,7 +32,11 @@ async def run_query(question: str, file_back: bool = False, project: str | None 
         query,
     )
 
-    wiki_content = read_all_wiki_content()
+    # Index-guided: hand over only the topic list. Pasting every article into the prompt
+    # stops working once a vault has a few hundred articles; the agent reads what it needs.
+    wiki_index = read_wiki_index()
+    articles_at = wiki_index.find("\n## Articles")
+    topics = wiki_index[:articles_at] if articles_at != -1 else wiki_index
 
     tools = ["Read", "Glob", "Grep"]
     if file_back:
@@ -66,21 +70,24 @@ After answering, file the answer back:
    ```
 """
 
-    prompt = f"""You are a knowledge base query engine. Answer the question by consulting
-the knowledge base below.
+    prompt = f"""You are a knowledge base query engine. Answer the question from the wiki
+under `wiki/` in the current directory, using your Read, Glob and Grep tools.
 
 ## How to Answer
 
-1. Read the INDEX section — it lists every article with a one-line summary
-2. Identify relevant articles (3-10 max)
-3. Synthesize a clear, direct answer
-4. Cite sources using [[wikilinks]]
-5. If the knowledge base has no relevant information, say so explicitly
+1. If `CLAUDE.md` exists in the current directory, read its sections on answering and
+   follow them (for example, how to answer a non-engineering reader)
+2. Pick the likely topics from the list below and read their `wiki/<topic>/index.md`
+3. Grep `wiki/` for the question's key terms too, including synonyms; article `aliases`
+   in frontmatter often carry the words people use
+4. Read the relevant articles (3-10), not the whole wiki
+5. Synthesize a clear, direct answer and cite sources using [[wikilinks]]
+6. If the knowledge base has no relevant information, say so explicitly
 {project_filter}
 
-## Knowledge Base
+## Topics (from wiki/index.md)
 
-{wiki_content}
+{topics}
 
 ## Question
 

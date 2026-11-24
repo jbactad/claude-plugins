@@ -24,10 +24,17 @@ if os.environ.get("CLAUDE_INVOKED_BY"):
 # Add scripts dir to path so config/utils are importable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import DAILY_DIR, INDEX_FILE, VAULT_DIR, VAULT_CONFIGURED
+from config import DAILY_DIR, INDEX_FILE, VAULT_DIR, VAULT_CONFIGURED, project_allowed
 
 if not VAULT_CONFIGURED:
     sys.exit(0)  # No vault configured — skip silently
+
+try:
+    _hook_input = json.load(sys.stdin)
+except (json.JSONDecodeError, ValueError):
+    _hook_input = {}
+if not project_allowed(_hook_input.get("cwd")):
+    sys.exit(0)  # Session outside OBSIDIAN_RAG_PROJECTS — inject nothing
 
 # Persist vault path so SessionEnd/PreCompact hooks inherit it
 env_file = os.environ.get("CLAUDE_ENV_FILE")

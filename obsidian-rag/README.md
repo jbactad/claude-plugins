@@ -93,24 +93,26 @@ Initializes or upgrades a vault. Creates missing directories and files, checks `
 
 ## Hooks
 
-Hooks are installed at **user scope** and fire across all Claude Code sessions. They exit silently when no vault is configured, so non-vault projects are unaffected.
+Hooks are installed at **user scope** and fire across all Claude Code sessions. They exit silently when no vault is configured, and when `OBSIDIAN_RAG_PROJECTS` is set they also skip sessions outside the listed folders (see Configuration).
 
 | Hook | Behavior |
 |------|----------|
-| `SessionStart` | Injects `wiki/index.md` and the most recent daily log into every session as context |
+| `SessionStart` | Injects the topic list from `wiki/index.md` (not the article catalog) and the most recent daily log as context |
 | `SessionEnd` | Hands every turn not yet captured to a background flush process that extracts learnings into `daily/YYYY-MM-DD.md` |
 | `PreCompact` | Same capture before auto-compaction (5+ new turns), so long sessions are logged while the work is fresh |
 | `Stop` | Runs after every turn; captures an open session once 40 new turns pile up, 10+ turns are 2 hours old, or the turns cross midnight |
 
 Capture is incremental: each session keeps a cursor in `~/.claude/obsidian-rag/cursors/` (override with `OBSIDIAN_RAG_DATA_DIR`; kept outside the plugin so updates don't reset it), so every turn is summarized exactly once however long the session runs, and parallel sessions never re-log each other's work. New turns are grouped by the local date they happened on and split into chunks of up to 15,000 characters; each chunk becomes one entry in that date's log, headed with its time span, repo and branch.
 
-The flush process uses the Claude Agent SDK to decide what's worth saving, then appends a structured entry to the daily log under a file lock. If a flush call fails, its context is kept as `~/.claude/obsidian-rag/pending/failed-*.md` for replay. After 6 PM local time, it also triggers `compile.py --source daily` as a detached background process if today's log has changed since last compilation.
+Session text is redacted before it is written to `pending/` or sent to the model, and each entry is redacted again before it reaches the daily log (`scripts/redact.py`): the vault's own `.gitleaks.toml` rules when the `gitleaks` binary is installed, plus built-in patterns for private keys, JWTs, common token prefixes, `key=value` secrets, URLs with a password, emails and phone numbers. Compile redacts its source files the same way. The vault's pre-commit scan stays the last gate.
+
+The flush process uses the Claude Agent SDK to decide what's worth saving, then appends a structured entry to the daily log under a file lock. If a flush call fails, its context is kept as `~/.claude/obsidian-rag/pending/failed-*.md` (there is no automatic replay yet). With `OBSIDIAN_RAG_AUTO_COMPILE=1`, after 6 PM local time it also triggers `compile.py --source daily` as a detached background process if today's log has changed since last compilation. That compile edits wiki articles and indexes without review, so it is off by default.
 
 ## Installation
 
 ```
 /plugin marketplace add jbactad/claude-plugins
-/plugin install obsidian-rag@jbactad-claude-plugins
+/plugin install obsidian-rag@jbactad-plugins
 ```
 
 ## Quick Start
@@ -137,6 +139,16 @@ Set `OBSIDIAN_VAULT_PATH` in your shell profile (`~/.zshrc` or `~/.bashrc`) to p
 ```bash
 export OBSIDIAN_VAULT_PATH=~/Documents/my-vault
 ```
+
+Optional switches:
+
+| Variable | Effect |
+|---|---|
+| `OBSIDIAN_RAG_PROJECTS` | Comma-separated folders whose sessions are captured and get the index injected, e.g. `~/work/backend,~/work/web`. The vault is always included. Unset: every session |
+| `OBSIDIAN_RAG_AUTO_COMPILE` | `1` turns on the unattended end-of-day compile of `daily/` into the wiki. Unset: compile only when you ask |
+| `OBSIDIAN_RAG_DATA_DIR` | Where capture cursors and pending chunks live. Default `~/.claude/obsidian-rag` |
+
+Compile also reads the vault's own rules, `CLAUDE.md` and `.claude/rules/*.md`, and follows them over the plugin's default conventions where they differ (for example extra frontmatter fields). Query starts from the topic list and reads only the articles it needs.
 
 ## Optional: qmd Hybrid Search
 
