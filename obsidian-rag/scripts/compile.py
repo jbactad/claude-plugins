@@ -64,7 +64,10 @@ async def compile_source(source_path: Path, source_type: str, state: dict) -> fl
             "\n\n## This Vault's Own Rules\n\n"
             "These come from the vault itself and win over the defaults above wherever they "
             "differ (frontmatter fields such as `audience`, summary style, index order, "
-            "wording).\n\n" + own_rules
+            "wording). When they limit what the wiki may hold (a Scope section), write only "
+            "the in-scope facts from this source and drop everything else: create no article, "
+            "section or link for out-of-scope content, and if nothing is in scope, write "
+            "nothing.\n\n" + own_rules
         )
     wiki_index = read_wiki_index()
     timestamp = now_iso()

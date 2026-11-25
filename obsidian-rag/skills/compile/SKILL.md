@@ -35,6 +35,12 @@ Before any operation, resolve the vault path:
 
 Create any missing directories silently. If `wiki/index.md` does not exist, create it before processing. See [vault-conventions.md](references/vault-conventions.md) for full vault structure, naming rules, and article format.
 
+## Vault Rules First
+
+Before processing any file, read the vault's own `CLAUDE.md` and every `.claude/rules/*.md` in the vault. They are not loaded automatically when this skill runs from another project, and they win over this skill and over `vault-conventions.md` wherever they differ (the scripted `compile.py` applies them the same way).
+
+When a vault rule limits what the wiki may hold (for example a Scope section), filter every source through it before writing: `daily/` logs capture whole sessions, so most of their content is often out of scope. Write only the in-scope facts; drop the rest without creating an article, a section or a link for it. If nothing in a source is in scope, mark it processed and list it under "Skipped (out of scope)" in the report.
+
 ## Workflow
 
 ### 1. Determine Source and Discover Files
@@ -112,6 +118,7 @@ Compiled X files:
 - Updated indexes: wiki/index.md, wiki/log.md, topic-a/index.md
 - Cross-linked: 3 existing articles updated
 - Skipped: Y files (already processed)
+- Skipped (out of scope): Z files, per the vault's rules
 ```
 
 ## Edge Cases
