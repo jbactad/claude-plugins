@@ -44,6 +44,9 @@ if env_file and not os.environ.get("OBSIDIAN_VAULT_PATH"):
 
 MAX_CONTEXT_CHARS = 20_000
 MAX_LOG_LINES = 30
+# The daily log usually describes another session's work; keep only its most
+# recent entries in the session context and point at the file for the rest.
+MAX_LOG_CHARS = 1_500
 
 
 def get_recent_log() -> str:
@@ -55,7 +58,13 @@ def get_recent_log() -> str:
         if log_path.exists():
             lines = log_path.read_text(encoding="utf-8").splitlines()
             recent = lines[-MAX_LOG_LINES:] if len(lines) > MAX_LOG_LINES else lines
-            return "\n".join(recent)
+            text = "\n".join(recent)
+            if len(text) > MAX_LOG_CHARS:
+                text = (
+                    f"(earlier entries omitted; full log: {log_path})\n...\n"
+                    + text[-MAX_LOG_CHARS:]
+                )
+            return text
     return "(no recent daily log)"
 
 

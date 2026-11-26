@@ -1,6 +1,6 @@
 [project]
 name = "obsidian-rag"
-version = "0.5.1"
+version = "0.5.2"
 description = "Obsidian vault knowledge base manager scripts"
 requires-python = ">=3.12"
 dependencies = [
